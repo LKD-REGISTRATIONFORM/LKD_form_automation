@@ -1,6 +1,9 @@
 import { CustomerFormData } from "../constants/formConstants";
 import { parseDateString } from "../utils/validation";
-import { API_BASE_URL, REQUEST_TIMEOUT_MS } from "./config";
+import { ApiError, request } from "./http";
+
+// Screens import ApiError from here, so keep it available.
+export { ApiError };
 
 /** The JSON body the backend expects (see docs/api-contract.md). */
 export interface CustomerPayload {
@@ -28,9 +31,6 @@ export interface CreatedCustomer {
   age: number;
   created_at: string;
 }
-
-/** An error whose message is safe to show to the person using the app. */
-export class ApiError extends Error {}
 
 /** Converts DD/MM/YYYY (what the form uses) to YYYY-MM-DD (what the API uses). */
 export function toIsoDate(ddmmyyyy: string): string {
@@ -69,60 +69,64 @@ export function toCustomerPayload(form: CustomerFormData): CustomerPayload {
   };
 }
 
-/**
- * Turns FastAPI's 422 body into one readable line per problem, e.g.
- * { detail: [{ loc: ["body","mobile_no"], msg: "Value error, ..." }] }
- * becomes "mobile_no: Mobile number must be 10 digits ...".
- */
-function describeValidationErrors(detail: unknown): string {
-  if (!Array.isArray(detail)) {
-    return "The server rejected the details. Please check the form.";
-  }
-  return detail
-    .map((item) => {
-      const field = Array.isArray(item?.loc) ? item.loc[item.loc.length - 1] : "";
-      const message = String(item?.msg ?? "Invalid value").replace(
-        /^Value error, /,
-        ""
-      );
-      return field ? `${field}: ${message}` : message;
-    })
-    .join("\n");
+/** Converts YYYY-MM-DD (from the API) to DD/MM/YYYY (shown to people). */
+export function toDisplayDate(iso: string): string {
+  const [year, month, day] = iso.split("-");
+  return `${day}/${month}/${year}`;
 }
 
-/** Saves a new customer on the server. Throws ApiError with a readable message. */
-export async function createCustomer(
-  form: CustomerFormData
-): Promise<CreatedCustomer> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+/** A customer as the server returns it when reading records. */
+export interface Customer extends CustomerPayload {
+  id: string;
+  age: number; // calculated by the server
+  created_at: string;
+  updated_at: string;
+}
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}/api/v1/customers`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(toCustomerPayload(form)),
-      signal: controller.signal,
-    });
-  } catch {
-    // fetch only throws when no response arrived at all (offline, wrong
-    // address, server down, or our timeout).
-    throw new ApiError(
-      "Could not reach the server. Check your Wi-Fi connection and try again."
-    );
-  } finally {
-    clearTimeout(timer);
+/** One page of customers, plus how many match in total. */
+export interface CustomerPage {
+  items: Customer[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+const CUSTOMERS_PATH = "/api/v1/customers";
+
+/** Saves a new customer on the server. */
+export function createCustomer(form: CustomerFormData): Promise<CreatedCustomer> {
+  return request<CreatedCustomer>(CUSTOMERS_PATH, {
+    method: "POST",
+    body: toCustomerPayload(form),
+  });
+}
+
+/** Lists customers (newest first). `q` searches name, mobile and Sr. No. */
+export function listCustomers(
+  params: { q?: string; limit?: number; offset?: number } = {}
+): Promise<CustomerPage> {
+  const query = new URLSearchParams();
+  if (params.q?.trim()) {
+    query.set("q", params.q.trim());
   }
-
-  if (response.status === 201) {
-    return response.json();
+  if (params.limit !== undefined) {
+    query.set("limit", String(params.limit));
   }
-
-  if (response.status === 422) {
-    const body = await response.json().catch(() => null);
-    throw new ApiError(describeValidationErrors(body?.detail));
+  if (params.offset !== undefined) {
+    query.set("offset", String(params.offset));
   }
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<CustomerPage>(`${CUSTOMERS_PATH}${suffix}`);
+}
 
-  throw new ApiError("The server had a problem saving this record. Please try again.");
+/** Gets one customer by id. */
+export function getCustomer(id: string): Promise<Customer> {
+  return request<Customer>(`${CUSTOMERS_PATH}/${encodeURIComponent(id)}`);
+}
+
+/** Permanently deletes a customer. */
+export function deleteCustomer(id: string): Promise<void> {
+  return request<void>(`${CUSTOMERS_PATH}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
