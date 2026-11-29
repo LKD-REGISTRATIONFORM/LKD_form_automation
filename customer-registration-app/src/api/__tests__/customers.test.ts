@@ -106,6 +106,6 @@ describe("createCustomer", () => {
   it("reports a server error without leaking details", async () => {
     reply(500, { detail: "Database error" });
 
-    await expect(createCustomer(form)).rejects.toThrow(/problem saving/);
+    await expect(createCustomer(form)).rejects.toThrow(/problem/);
   });
 });

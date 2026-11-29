@@ -13,10 +13,12 @@ import { COLORS } from "../constants/colors";
 
 type Props = {
   onNewCustomer: () => void;
+  onRecords: () => void;
 };
 
 export default function HomeScreen({
   onNewCustomer,
+  onRecords,
 }: Props) {
   return (
     <SafeAreaView style={styles.container}>
@@ -55,12 +57,7 @@ export default function HomeScreen({
           icon="📋"
           title="Customer Records"
           description="View and manage saved records"
-          onPress={() =>
-            Alert.alert(
-              "Coming Soon",
-              "Customer records will be implemented next."
-            )
-          }
+          onPress={onRecords}
         />
 
         <ActionCard

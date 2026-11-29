@@ -129,3 +129,37 @@ export const FORM_STRINGS = {
   registerNextButton: "Register Next Person",
   returnHomeButton: "Return to Home",
 } as const;
+
+export const RECORDS_STRINGS = {
+  // List screen
+  title: "Customer Records",
+  backButton: "‹ Back to Home",
+  searchPlaceholder: "Search name, mobile or Sr. No.",
+  searchLabel: "Search customer records",
+  loading: "Loading records…",
+  loadingMore: "Loading more…",
+  emptyTitle: "No records yet",
+  emptyText: "Registered customers will appear here.",
+  noMatchTitle: "No matching records",
+  noMatchText: "Try a different name, mobile number or Sr. No.",
+  loadFailedTitle: "Could not load records",
+  retryButton: "Try again",
+  srNoPrefix: "Sr. No.",
+  campPrefix: "Camp",
+
+  // Detail screen
+  detailTitle: "Customer Details",
+  backToRecords: "‹ Back to Records",
+  sectionCamp: "Camp Information",
+  sectionPersonal: "Personal Details",
+  sectionContact: "Contact & Location",
+  sectionId: "Identification",
+  deleteButton: "Delete Record",
+  deleteTitle: "Delete this record?",
+  deleteMessage:
+    "This permanently removes the record from the server. It cannot be undone.",
+  deleteConfirm: "Yes, delete",
+  deleteCancel: "Cancel",
+  deleting: "Deleting…",
+  deleteFailedTitle: "Could not delete this record",
+} as const;
