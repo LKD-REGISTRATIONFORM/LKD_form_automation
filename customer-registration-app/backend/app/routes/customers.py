@@ -2,14 +2,19 @@ import logging
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from psycopg.rows import dict_row
 
+from app.auth import get_current_session
 from app.database import get_db_connection
 from app.schemas.customer import CustomerCreate, CustomerList, CustomerOut
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1/customers", tags=["Customers"])
+router = APIRouter(
+    prefix="/api/v1/customers",
+    tags=["Customers"],
+    dependencies=[Depends(get_current_session)],
+)
 
 # Columns a client can send. Used by both INSERT and UPDATE so the two
 # queries can never drift apart.
@@ -35,11 +40,11 @@ def to_customer(row: dict) -> dict:
     return {**row, "age": calculate_age(row["date_of_birth"])}
 
 
-def server_error() -> HTTPException:
+def server_error(detail: str = "Database error") -> HTTPException:
     # Don't expose internal database details to API clients.
     return HTTPException(
         status_code=500,
-        detail="Could not register customer"
+        detail=detail,
     )
 
 
@@ -66,7 +71,7 @@ def add_customer(customer: CustomerCreate):
                 row = cursor.fetchone()
     except Exception:
         logger.exception("Could not register customer")
-        raise server_error()
+        raise server_error("Could not register customer")
 
     return {
         "id": str(row[0]),

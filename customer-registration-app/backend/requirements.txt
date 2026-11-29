@@ -6,3 +6,4 @@ pydantic-settings
 pytest
 httpx
 python-dotenv
+argon2-cffi

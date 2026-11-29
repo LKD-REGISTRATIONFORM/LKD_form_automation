@@ -4,9 +4,11 @@ from contextlib import asynccontextmanager
 
 import psycopg
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import check_db_connection
 from app.init_db import create_tables
+from app.routes.auth import router as auth_router
 from app.routes.customers import router as customers_router
 
 logger = logging.getLogger(__name__)
@@ -31,7 +33,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Register customer endpoints.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Register routers.
+app.include_router(auth_router)
 app.include_router(customers_router)
 
 
