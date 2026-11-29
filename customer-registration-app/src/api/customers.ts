@@ -1,5 +1,6 @@
 import { CustomerFormData } from "../constants/formConstants";
 import { parseDateString } from "../utils/validation";
+import { clearSessionToken, getSessionToken } from "./authStorage";
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from "./config";
 
 /** The JSON body the backend expects (see docs/api-contract.md). */
@@ -97,11 +98,17 @@ export async function createCustomer(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+  const token = await getSessionToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/api/v1/customers`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(toCustomerPayload(form)),
       signal: controller.signal,
     });
@@ -117,6 +124,11 @@ export async function createCustomer(
 
   if (response.status === 201) {
     return response.json();
+  }
+
+  if (response.status === 401) {
+    await clearSessionToken();
+    throw new ApiError("Your session has expired or is unauthorized. Please log in again.");
   }
 
   if (response.status === 422) {
