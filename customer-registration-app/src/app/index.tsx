@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 
-import { getCurrentSession, logout, subscribeToAuthChanges } from "../api/auth";
+import { checkSession, logout, subscribeToAuthChanges } from "../api/auth";
 import { setUnauthorizedHandler } from "../api/http";
 import { getSessionToken, getStoredEmployeeId } from "../api/authStorage";
 import { COLORS } from "../constants/colors";
@@ -24,15 +24,16 @@ export default function HomeRoute() {
         if (token && isMounted) {
           setIsAuthenticated(true);
           setEmployeeId(storedEmpId);
-          // Verify with backend asynchronously
-          getCurrentSession().then((session) => {
-            if (isMounted) {
-              if (session) {
-                setEmployeeId(session.employee_id);
-              } else {
-                setIsAuthenticated(false);
-                setEmployeeId(null);
-              }
+          // Confirm with the server in the background. We stay logged in
+          // unless the server clearly rejects the login: with no signal the
+          // app must keep working offline.
+          checkSession().then((check) => {
+            if (!isMounted) return;
+            if (check.state === "valid") {
+              setEmployeeId(check.employeeId);
+            } else if (check.state === "expired") {
+              setIsAuthenticated(false);
+              setEmployeeId(null);
             }
           });
         }

@@ -1,4 +1,4 @@
-import { getCurrentSession, login, logout } from "../auth";
+import { checkSession, getCurrentSession, login, logout } from "../auth";
 import {
   clearSessionToken,
   getSessionToken,
@@ -135,5 +135,58 @@ describe("auth API", () => {
       expect(session).toBeNull();
       expect(await getSessionToken()).toBeNull();
     });
+  });
+});
+
+describe("checkSession (keeps you logged in when offline)", () => {
+  const mockFetch = jest.fn();
+
+  beforeEach(async () => {
+    mockFetch.mockReset();
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+    await clearSessionToken();
+    await saveSessionToken("tok-1", "EMP101");
+  });
+
+  it("is valid when the server accepts the login", async () => {
+    mockFetch.mockResolvedValue({
+      status: 200,
+      json: () =>
+        Promise.resolve({ employee_id: "EMP101", created_at: "x", expires_at: "y" }),
+    });
+
+    await expect(checkSession()).resolves.toEqual({
+      state: "valid",
+      employeeId: "EMP101",
+    });
+    expect(mockFetch.mock.calls[0][1].headers.Authorization).toBe("Bearer tok-1");
+  });
+
+  it("is expired, and forgets the token, when the server says 401", async () => {
+    mockFetch.mockResolvedValue({ status: 401, json: () => Promise.resolve({}) });
+
+    await expect(checkSession()).resolves.toEqual({ state: "expired" });
+    expect(await getSessionToken()).toBeNull();
+  });
+
+  it("is expired when nobody is logged in", async () => {
+    await clearSessionToken();
+
+    await expect(checkSession()).resolves.toEqual({ state: "expired" });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("is unreachable, and keeps the token, when there is no network", async () => {
+    mockFetch.mockRejectedValue(new TypeError("Network request failed"));
+
+    await expect(checkSession()).resolves.toEqual({ state: "unreachable" });
+    expect(await getSessionToken()).toBe("tok-1"); // still logged in
+  });
+
+  it("is unreachable, and keeps the token, on a server error", async () => {
+    mockFetch.mockResolvedValue({ status: 500, json: () => Promise.resolve({}) });
+
+    await expect(checkSession()).resolves.toEqual({ state: "unreachable" });
+    expect(await getSessionToken()).toBe("tok-1");
   });
 });
