@@ -130,3 +130,43 @@ export function deleteCustomer(id: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+/** Replaces a customer's details. Sends every field, validated like a new one. */
+export function updateCustomer(
+  id: string,
+  form: CustomerFormData
+): Promise<Customer> {
+  return request<Customer>(`${CUSTOMERS_PATH}/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: toCustomerPayload(form),
+  });
+}
+
+/**
+ * Turns a saved customer back into form values for editing
+ * (dates become DD/MM/YYYY, the age is shown as text).
+ *
+ * `consent` is not stored on the server. It was given when the person
+ * registered, so an edit starts with it already ticked.
+ */
+export function toFormData(customer: Customer): CustomerFormData {
+  return {
+    camp_date: toDisplayDate(customer.camp_date),
+    sr_no: customer.sr_no,
+    institution: customer.institution,
+    full_name: customer.full_name,
+    date_of_birth: toDisplayDate(customer.date_of_birth),
+    age: String(customer.age),
+    gender: customer.gender,
+    caste: customer.caste,
+    category: customer.category,
+    religion: customer.religion,
+    standard_occupation: customer.standard_occupation,
+    mobile_no: customer.mobile_no,
+    city_town: customer.city_town,
+    district: customer.district,
+    pincode: customer.pincode,
+    aadhaar_number: customer.aadhaar_number,
+    consent: true,
+  };
+}
