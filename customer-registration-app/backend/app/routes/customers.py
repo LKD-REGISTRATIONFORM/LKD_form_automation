@@ -35,12 +35,10 @@ def to_customer(row: dict) -> dict:
     return {**row, "age": calculate_age(row["date_of_birth"])}
 
 
-def server_error() -> HTTPException:
+def server_error(detail: str = "Database error") -> HTTPException:
     # Don't expose internal database details to API clients.
-    return HTTPException(
-        status_code=500,
-        detail="Could not register customer"
-    )
+    # The real error is logged on the server by each route.
+    return HTTPException(status_code=500, detail=detail)
 
 
 def not_found() -> HTTPException:
@@ -66,7 +64,7 @@ def add_customer(customer: CustomerCreate):
                 row = cursor.fetchone()
     except Exception:
         logger.exception("Could not register customer")
-        raise server_error()
+        raise server_error("Could not register customer")
 
     return {
         "id": str(row[0]),
