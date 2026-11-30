@@ -91,6 +91,17 @@ class CustomerCreate(BaseModel):
         return value
 
 
+class CustomerCreateRequest(CustomerCreate):
+    """Body of POST: the customer fields plus an optional client-chosen id.
+
+    A mobile device creates the id itself so that, if a request is retried
+    after a network failure, the server recognises it and does not store the
+    customer twice.
+    """
+
+    id: UUID | None = None
+
+
 class CustomerOut(BaseModel):
     """A customer as returned by the API.
 
@@ -117,6 +128,7 @@ class CustomerOut(BaseModel):
     aadhaar_number: str
     created_at: datetime
     updated_at: datetime
+    deleted_at: datetime | None = None  # only set in "updated_since" results
 
 
 class CustomerList(BaseModel):

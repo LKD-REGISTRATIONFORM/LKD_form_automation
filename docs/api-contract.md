@@ -24,6 +24,7 @@ Content-Type: application/json
 
 | Form state key | API key | JSON type | Rules |
 | --- | --- | --- | --- |
+| (none) | `id` | UUID string, optional | Chosen by the device. If a customer with this id already exists, nothing new is stored and the existing one is returned with `200` instead of `201`, so a retried request cannot create a duplicate. |
 | `camp_date` | `camp_date` | ISO date string (`YYYY-MM-DD`) | Required. The UI's `DD/MM/YYYY` value must be converted before sending. It cannot be in the future. |
 | `sr_no` | `sr_no` | string | Required; trimmed, 1 to 50 characters. |
 | `institution` | `institution` | string or `null` | Maximum 200 characters. |
@@ -106,13 +107,14 @@ customer was created; a malformed id returns `422` and an unknown id `404`.
 | `GET /` | List customers, newest first | `200` |
 | `GET /{id}` | Get one customer | `200` |
 | `PUT /{id}` | Replace a customer. Send every field, validated like `POST` | `200` |
-| `DELETE /{id}` | Permanently delete a customer | `204`, no body |
+| `DELETE /{id}` | Delete a customer. It is only marked deleted (soft delete) and disappears from every other call; deleting it again is `404` | `204`, no body |
 
 ### List query parameters
 
 | Parameter | Default | Rules |
 | --- | --- | --- |
 | `q` | none | Case-insensitive search in `full_name`, `mobile_no` and `sr_no`. |
+| `updated_since` | none | ISO 8601 time, e.g. `2026-11-30T10:00:00Z` (a time without a zone is read as UTC; write `+` as `%2B` in URLs). Returns only customers created, edited or deleted after it. **Deleted customers are included here**, with `deleted_at` set, so a device can remove them locally. |
 | `limit` | `20` | 1 to 100. |
 | `offset` | `0` | 0 or more. |
 
@@ -121,6 +123,7 @@ customer was created; a malformed id returns `422` and an unknown id `404`.
   "total": 42, "limit": 20, "offset": 0 }
 ```
 
+Customers have a `deleted_at` field, `null` except in `updated_since` results.
 `total` counts every match, not just the current page. `GET /{id}` and `PUT`
 return one customer in the same shape as a list item.
 
