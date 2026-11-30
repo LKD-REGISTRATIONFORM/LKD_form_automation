@@ -20,6 +20,11 @@ import {
 } from "../api/customers";
 import { COLORS } from "../constants/colors";
 import { RECORDS_STRINGS as T } from "../constants/strings";
+import {
+  ExportError,
+  exportCustomerExcel,
+  exportCustomerPdf,
+} from "../export/exportFiles";
 import { maskAadhaar } from "../utils/format";
 
 type Props = {
@@ -62,6 +67,10 @@ export default function RecordDetailScreen({ customerId, onBack, onEdit }: Props
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // Which export is running ("pdf" / "excel"), and why the last one failed.
+  const [exporting, setExporting] = useState<"pdf" | "excel" | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -94,6 +103,26 @@ export default function RecordDetailScreen({ customerId, onBack, onEdit }: Props
       setDeleteError(e instanceof ApiError ? e.message : "Something went wrong.");
     } finally {
       setDeleting(false);
+    }
+  }
+
+  /** Runs one export, ignoring taps while another is in progress. */
+  async function handleExport(kind: "pdf" | "excel", customer: Customer) {
+    if (exporting) return;
+    setExporting(kind);
+    setExportError(null);
+    try {
+      if (kind === "pdf") {
+        await exportCustomerPdf(customer);
+      } else {
+        await exportCustomerExcel(customer);
+      }
+    } catch (e) {
+      setExportError(
+        e instanceof ExportError ? e.message : "Something went wrong. Please try again."
+      );
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -155,6 +184,38 @@ export default function RecordDetailScreen({ customerId, onBack, onEdit }: Props
             <Text style={styles.errorText}>{deleteError}</Text>
           </View>
         )}
+
+        {exportError && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorTitle}>{T.exportFailedTitle}</Text>
+            <Text style={styles.errorText}>{exportError}</Text>
+          </View>
+        )}
+
+        <View style={styles.exportRow}>
+          <Pressable
+            onPress={() => handleExport("pdf", customer)}
+            disabled={exporting !== null}
+            style={[styles.exportButton, exporting !== null && styles.disabled]}
+            accessibilityRole="button"
+            accessibilityLabel={T.pdfButton}
+          >
+            <Text style={styles.exportButtonText}>
+              {exporting === "pdf" ? T.preparing : `📄 ${T.pdfButton}`}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => handleExport("excel", customer)}
+            disabled={exporting !== null}
+            style={[styles.exportButton, exporting !== null && styles.disabled]}
+            accessibilityRole="button"
+            accessibilityLabel={T.excelButton}
+          >
+            <Text style={styles.exportButtonText}>
+              {exporting === "excel" ? T.preparing : `📊 ${T.excelButton}`}
+            </Text>
+          </Pressable>
+        </View>
 
         <Pressable
           onPress={() => onEdit(customerId)}
@@ -289,6 +350,17 @@ const styles = StyleSheet.create({
   },
   errorTitle: { color: COLORS.error, fontWeight: "700" },
   errorText: { color: COLORS.error, marginTop: 4 },
+  exportRow: { flexDirection: "row", gap: 10, marginTop: 6 },
+  exportButton: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  exportButtonText: { color: COLORS.primary, fontWeight: "700", fontSize: 14 },
   editButton: {
     backgroundColor: COLORS.primary,
     paddingVertical: 14,
