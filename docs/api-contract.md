@@ -134,3 +134,26 @@ pytest
 The tests use their own database (`customer_registration_test`) on the same
 PostgreSQL server. It is created automatically and your development data is
 never touched.
+
+## Authentication
+
+All `/api/v1/customers` routes require a login token. `/`, `/health` and
+`/health/db` are public.
+
+| Method and path | Purpose | Success |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | Body `{"employee_id", "password"}`. Returns `{token, employee_id, expires_at}` | `200` |
+| `POST /api/v1/auth/logout` | Ends the session | `200` |
+| `GET /api/v1/auth/session` | Details of the current session | `200` |
+
+Send the token on every customer request as `Authorization: Bearer <token>`.
+A missing, invalid or expired token returns `401`. Sessions last 8 hours
+(`SESSION_EXPIRY_HOURS`) and are kept in server memory, so restarting the
+backend logs everyone out.
+
+Employee accounts are fixed (`EMPLOYEE_CREDENTIALS` in `backend/.env`, Argon2id
+hashes); there is no public sign-up.
+
+> **Before real deployment:** if `EMPLOYEE_CREDENTIALS` is not set the backend
+> falls back to built-in demo accounts whose passwords are written in the
+> repository. Set your own hashes in `.env` on the office server.

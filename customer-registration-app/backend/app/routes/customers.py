@@ -2,14 +2,19 @@ import logging
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from psycopg.rows import dict_row
 
+from app.auth import get_current_session
 from app.database import get_db_connection
 from app.schemas.customer import CustomerCreate, CustomerList, CustomerOut
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1/customers", tags=["Customers"])
+router = APIRouter(
+    prefix="/api/v1/customers",
+    tags=["Customers"],
+    dependencies=[Depends(get_current_session)],
+)
 
 # Columns a client can send. Used by both INSERT and UPDATE so the two
 # queries can never drift apart.

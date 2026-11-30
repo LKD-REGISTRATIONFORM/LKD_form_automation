@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import CORS_ORIGINS
 from app.database import check_db_connection
 from app.init_db import create_tables
+from app.routes.auth import router as auth_router
 from app.routes.customers import router as customers_router
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,8 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 
-# Register customer endpoints.
+# Register routers.
+app.include_router(auth_router)
 app.include_router(customers_router)
 
 
