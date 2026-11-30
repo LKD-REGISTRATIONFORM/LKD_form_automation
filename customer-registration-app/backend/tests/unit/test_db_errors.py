@@ -9,22 +9,19 @@ Each route must:
 """
 
 import logging
-from unittest.mock import patch
 from uuid import uuid4
 
-import psycopg
 import pytest
+
+from tests.broken_db import database_down
 
 URL = "/api/v1/customers"
 FAKE_ID = str(uuid4())
 
 
 def _db_fails():
-    """Patch target: makes get_db_connection raise a database error."""
-    return patch(
-        "app.routes.customers.get_db_connection",
-        side_effect=psycopg.OperationalError("connection refused"),
-    )
+    """Make every database operation in the API raise a database error."""
+    return database_down()
 
 
 # ── POST /api/v1/customers ──────────────────────────────────────────

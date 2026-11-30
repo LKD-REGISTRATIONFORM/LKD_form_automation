@@ -16,7 +16,7 @@ CUSTOMERS_URL = "/api/v1/customers"
 
 @pytest.fixture
 def unauthenticated_client():
-    with patch("app.main.create_tables"):
+    with patch("app.main.run_migrations"):
         yield TestClient(app, raise_server_exceptions=False)
 
 

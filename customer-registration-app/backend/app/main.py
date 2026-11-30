@@ -2,13 +2,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-import psycopg
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import CORS_ORIGINS
 from app.database import check_db_connection
-from app.init_db import create_tables
+from app.migrations import run_migrations
 from app.routes.auth import router as auth_router
 from app.routes.customers import router as customers_router
 
@@ -17,13 +17,12 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create initial tables during development.
-    # We will replace this with Alembic migrations later.
+    # Bring the database up to date (creates the tables on a fresh database).
     try:
-        create_tables()
-    except psycopg.Error:
+        run_migrations()
+    except SQLAlchemyError:
         # Keep the API running so /health/db can report the problem.
-        logger.exception("Could not create tables; is PostgreSQL running?")
+        logger.exception("Could not run migrations; is PostgreSQL running?")
     yield
 
 

@@ -1,12 +1,16 @@
 import logging
 from datetime import date
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from psycopg.rows import dict_row
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.auth import get_current_session
-from app.database import get_db_connection
+from app.database import get_db
+from app.models import Customer
 from app.schemas.customer import CustomerCreate, CustomerList, CustomerOut
 
 logger = logging.getLogger(__name__)
@@ -16,8 +20,11 @@ router = APIRouter(
     dependencies=[Depends(get_current_session)],
 )
 
-# Columns a client can send. Used by both INSERT and UPDATE so the two
-# queries can never drift apart.
+# FastAPI gives every request its own database session (see app/database.py).
+DbSession = Annotated[Session, Depends(get_db)]
+
+# Columns a client can send. Used for both create and update so the two
+# can never drift apart.
 INPUT_COLUMNS = [
     "camp_date", "sr_no", "institution", "full_name", "date_of_birth",
     "gender", "caste", "category", "religion", "standard_occupation",
@@ -26,7 +33,6 @@ INPUT_COLUMNS = [
 
 # Every column we return for a customer (age is calculated, not stored).
 OUTPUT_COLUMNS = ["id", *INPUT_COLUMNS, "created_at", "updated_at"]
-SELECT_COLUMNS = ", ".join(OUTPUT_COLUMNS)
 
 
 def calculate_age(dob: date) -> int:
@@ -35,9 +41,11 @@ def calculate_age(dob: date) -> int:
     return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
 
 
-def to_customer(row: dict) -> dict:
+def to_customer(row: Customer) -> dict:
     """Turn a database row into the API response shape."""
-    return {**row, "age": calculate_age(row["date_of_birth"])}
+    data = {name: getattr(row, name) for name in OUTPUT_COLUMNS}
+    data["age"] = calculate_age(row.date_of_birth)
+    return data
 
 
 def server_error(detail: str = "Database error") -> HTTPException:
@@ -51,36 +59,29 @@ def not_found() -> HTTPException:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def add_customer(customer: CustomerCreate):
+def add_customer(customer: CustomerCreate, db: DbSession):
     """Validate and save a new customer."""
 
-    columns = ", ".join(INPUT_COLUMNS)
-    placeholders = ", ".join(f"%({name})s" for name in INPUT_COLUMNS)
-    query = f"""
-        INSERT INTO customers ({columns})
-        VALUES ({placeholders})
-        RETURNING id, created_at;
-    """
+    row = Customer(**customer.model_dump())
 
     try:
-        with get_db_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(query, customer.model_dump())
-                row = cursor.fetchone()
-    except Exception:
+        db.add(row)
+        db.commit()
+    except SQLAlchemyError:
         logger.exception("Could not register customer")
         raise server_error("Could not register customer")
 
     return {
-        "id": str(row[0]),
-        "full_name": customer.full_name,
-        "age": calculate_age(customer.date_of_birth),
-        "created_at": row[1],
+        "id": str(row.id),
+        "full_name": row.full_name,
+        "age": calculate_age(row.date_of_birth),
+        "created_at": row.created_at,
     }
 
 
 @router.get("", response_model=CustomerList)
 def list_customers(
+    db: DbSession,
     q: str | None = Query(
         None, description="Search in name, mobile number and Sr. No."
     ),
@@ -89,35 +90,29 @@ def list_customers(
 ):
     """List customers, newest first, with optional search and paging."""
 
-    where = ""
-    params: dict = {"limit": limit, "offset": offset}
-
+    filters = []
     if q and q.strip():
         # Escape LIKE wildcards so a search for "50%" is taken literally.
         text = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        params["pattern"] = f"%{text}%"
-        where = """
-            WHERE full_name ILIKE %(pattern)s
-               OR mobile_no ILIKE %(pattern)s
-               OR sr_no ILIKE %(pattern)s
-        """
+        pattern = f"%{text}%"
+        filters.append(
+            or_(
+                Customer.full_name.ilike(pattern, escape="\\"),
+                Customer.mobile_no.ilike(pattern, escape="\\"),
+                Customer.sr_no.ilike(pattern, escape="\\"),
+            )
+        )
 
     try:
-        with get_db_connection() as connection:
-            with connection.cursor(row_factory=dict_row) as cursor:
-                cursor.execute(f"SELECT COUNT(*) AS total FROM customers {where}", params)
-                total = cursor.fetchone()["total"]
-
-                cursor.execute(
-                    f"""
-                    SELECT {SELECT_COLUMNS} FROM customers {where}
-                    ORDER BY created_at DESC, id
-                    LIMIT %(limit)s OFFSET %(offset)s
-                    """,
-                    params,
-                )
-                rows = cursor.fetchall()
-    except Exception:
+        total = db.scalar(select(func.count()).select_from(Customer).where(*filters))
+        rows = db.scalars(
+            select(Customer)
+            .where(*filters)
+            .order_by(Customer.created_at.desc(), Customer.id)
+            .limit(limit)
+            .offset(offset)
+        ).all()
+    except SQLAlchemyError:
         logger.exception("Could not retrieve customers")
         raise server_error()
 
@@ -130,18 +125,12 @@ def list_customers(
 
 
 @router.get("/{customer_id}", response_model=CustomerOut)
-def get_customer(customer_id: UUID):
+def get_customer(customer_id: UUID, db: DbSession):
     """Get one customer. A malformed id is rejected with 422 by FastAPI."""
 
     try:
-        with get_db_connection() as connection:
-            with connection.cursor(row_factory=dict_row) as cursor:
-                cursor.execute(
-                    f"SELECT {SELECT_COLUMNS} FROM customers WHERE id = %s",
-                    (customer_id,),
-                )
-                row = cursor.fetchone()
-    except Exception:
+        row = db.get(Customer, customer_id)
+    except SQLAlchemyError:
         logger.exception("Could not retrieve customer")
         raise server_error()
 
@@ -152,26 +141,20 @@ def get_customer(customer_id: UUID):
 
 
 @router.put("/{customer_id}", response_model=CustomerOut)
-def update_customer(customer_id: UUID, customer: CustomerCreate):
+def update_customer(customer_id: UUID, customer: CustomerCreate, db: DbSession):
     """Replace a customer's details. Send every field, as for a new customer."""
 
-    assignments = ", ".join(f"{name} = %({name})s" for name in INPUT_COLUMNS)
-    params = {**customer.model_dump(), "id": customer_id}
-
     try:
-        with get_db_connection() as connection:
-            with connection.cursor(row_factory=dict_row) as cursor:
-                cursor.execute(
-                    f"""
-                    UPDATE customers
-                    SET {assignments}, updated_at = NOW()
-                    WHERE id = %(id)s
-                    RETURNING {SELECT_COLUMNS}
-                    """,
-                    params,
-                )
-                row = cursor.fetchone()
-    except Exception:
+        row = db.get(Customer, customer_id)
+        if row is not None:
+            for name, value in customer.model_dump().items():
+                setattr(row, name, value)
+            # Set explicitly: sending identical data changes no column, and
+            # we still want "last edited" to move.
+            row.updated_at = func.now()
+            db.commit()
+            db.refresh(row)
+    except SQLAlchemyError:
         logger.exception("Could not update customer")
         raise server_error()
 
@@ -181,25 +164,22 @@ def update_customer(customer_id: UUID, customer: CustomerCreate):
 
 
 @router.delete("/{customer_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_customer(customer_id: UUID):
+def delete_customer(customer_id: UUID, db: DbSession):
     """Permanently delete a customer.
 
-    This is a hard delete for now. Soft delete (needed for sync) comes with
-    the Alembic migrations.
+    This is a hard delete for now. Soft delete (needed for sync) is the next
+    backend change.
     """
 
     try:
-        with get_db_connection() as connection:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "DELETE FROM customers WHERE id = %s RETURNING id",
-                    (customer_id,),
-                )
-                deleted = cursor.fetchone()
-    except Exception:
+        row = db.get(Customer, customer_id)
+        if row is not None:
+            db.delete(row)
+            db.commit()
+    except SQLAlchemyError:
         logger.exception("Could not delete customer")
         raise server_error()
 
-    if deleted is None:
+    if row is None:
         raise not_found()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

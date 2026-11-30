@@ -11,7 +11,8 @@ import psycopg
 import pytest
 from dotenv import load_dotenv
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 load_dotenv()
 
@@ -25,10 +26,12 @@ def _point_app_at_test_database():
     DATABASE_URL at import time.
     """
     dev_url = os.environ["DATABASE_URL"]
-    test_url = make_conninfo(dev_url, dbname=TEST_DB_NAME)
+    # Same server and login as development, different database name.
+    base = make_url(dev_url)
+    test_url = base.set(database=TEST_DB_NAME).render_as_string(hide_password=False)
 
     # CREATE DATABASE can't run inside a transaction, hence autocommit.
-    admin_url = make_conninfo(dev_url, dbname="postgres")
+    admin_url = base.set(database="postgres").render_as_string(hide_password=False)
     with psycopg.connect(admin_url, autocommit=True) as admin:
         exists = admin.execute(
             "SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DB_NAME,)
@@ -44,21 +47,21 @@ _point_app_at_test_database()
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.auth import session_store  # noqa: E402
-from app.database import get_db_connection  # noqa: E402
-from app.init_db import create_tables  # noqa: E402
+from app.database import engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.migrations import run_migrations  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _create_schema():
-    create_tables()
+    run_migrations()
 
 
 @pytest.fixture(autouse=True)
 def _empty_customers_table():
     """Start every test with an empty table so tests don't affect each other."""
-    with get_db_connection() as connection:
-        connection.execute("TRUNCATE customers")
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE customers"))
     yield
 
 
