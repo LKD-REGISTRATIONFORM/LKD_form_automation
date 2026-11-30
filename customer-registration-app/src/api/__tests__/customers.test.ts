@@ -1,4 +1,5 @@
 import { CustomerFormData } from "../../constants/formConstants";
+import { clearSessionToken, saveSessionToken } from "../authStorage";
 import {
   ApiError,
   createCustomer,
@@ -58,9 +59,10 @@ describe("toCustomerPayload", () => {
 describe("createCustomer", () => {
   const mockFetch = jest.fn();
 
-  beforeEach(() => {
+  beforeEach(async () => {
     mockFetch.mockReset();
     globalThis.fetch = mockFetch as unknown as typeof fetch;
+    await clearSessionToken();
   });
 
   function reply(status: number, body: unknown) {
@@ -80,6 +82,18 @@ describe("createCustomer", () => {
     expect(url).toMatch(/\/api\/v1\/customers$/);
     expect(options.method).toBe("POST");
     expect(JSON.parse(options.body)).toEqual(toCustomerPayload(form));
+  });
+
+  it("attaches Authorization header when session token is present", async () => {
+    await saveSessionToken("tok-test-auth", "EMP101");
+    const created = { id: "abc", full_name: "Rahul", age: 20, created_at: "x" };
+    reply(201, created);
+
+    await expect(createCustomer(form)).resolves.toEqual(created);
+
+    const [, options] = mockFetch.mock.calls[0];
+    expect(options.headers.Authorization).toBe("Bearer tok-test-auth");
+    await clearSessionToken();
   });
 
   it("explains validation errors from the server", async () => {
@@ -107,5 +121,11 @@ describe("createCustomer", () => {
     reply(500, { detail: "Database error" });
 
     await expect(createCustomer(form)).rejects.toThrow(/problem/);
+  });
+
+  it("handles 401 unauthorized and reports session expiration", async () => {
+    reply(401, { detail: "Invalid or expired session" });
+
+    await expect(createCustomer(form)).rejects.toThrow(/session has expired/i);
   });
 });

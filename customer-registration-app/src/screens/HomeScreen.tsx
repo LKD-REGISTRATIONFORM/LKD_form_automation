@@ -14,11 +14,15 @@ import { COLORS } from "../constants/colors";
 type Props = {
   onNewCustomer: () => void;
   onRecords: () => void;
+  onLogout?: () => void;
+  employeeId?: string | null;
 };
 
 export default function HomeScreen({
   onNewCustomer,
   onRecords,
+  onLogout,
+  employeeId,
 }: Props) {
   return (
     <SafeAreaView style={styles.container}>
@@ -71,6 +75,19 @@ export default function HomeScreen({
             )
           }
         />
+
+        {onLogout && (
+          <ActionCard
+            icon="🚪"
+            title="Log Out"
+            description={
+              employeeId
+                ? `Signed in as ${employeeId} · Tap to sign out`
+                : "Sign out of your session"
+            }
+            onPress={onLogout}
+          />
+        )}
 
         <Text style={styles.footer}>
           Customer Registration App · Prototype

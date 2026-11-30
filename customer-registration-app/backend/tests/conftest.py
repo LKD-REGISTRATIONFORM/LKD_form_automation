@@ -43,6 +43,7 @@ _point_app_at_test_database()
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.auth import session_store  # noqa: E402
 from app.database import get_db_connection  # noqa: E402
 from app.init_db import create_tables  # noqa: E402
 from app.main import app  # noqa: E402
@@ -63,7 +64,8 @@ def _empty_customers_table():
 
 @pytest.fixture
 def client():
-    return TestClient(app)
+    session = session_store.create_session("EMP101")
+    return TestClient(app, headers={"Authorization": f"Bearer {session.token}"})
 
 
 @pytest.fixture
