@@ -1,18 +1,17 @@
 """A database failure must give a safe 500 and be logged on the server."""
 
-import psycopg
 import pytest
+
+from tests.broken_db import database_down
 
 URL = "/api/v1/customers"
 SOME_ID = "00000000-0000-0000-0000-000000000000"
 
 
 @pytest.fixture
-def broken_database(monkeypatch):
-    def fail(*args, **kwargs):
-        raise psycopg.OperationalError("connection refused: secret-host")
-
-    monkeypatch.setattr("app.routes.customers.get_db_connection", fail)
+def broken_database():
+    with database_down():
+        yield
 
 
 def test_create_failure_message(client, broken_database, customer_payload, caplog):

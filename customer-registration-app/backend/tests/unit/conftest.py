@@ -10,13 +10,12 @@ from unittest.mock import patch
 
 # Set a dummy DATABASE_URL before app.config is imported so the
 # RuntimeError("DATABASE_URL is missing") is never raised.
-# No actual connection is made because every test patches get_db_connection.
+# No actual connection is made because every test replaces the database session.
 os.environ.setdefault(
     "DATABASE_URL",
     "postgresql://fake:fake@localhost:5432/fake",
 )
 
-import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -26,10 +25,10 @@ from app.main import app  # noqa: E402
 
 @pytest.fixture
 def client():
-    # Patch create_tables so the TestClient lifespan doesn't try to
+    # Patch run_migrations so the TestClient lifespan doesn't try to
     # connect to a real database on startup.
     session = session_store.create_session("EMP101")
-    with patch("app.main.create_tables"):
+    with patch("app.main.run_migrations"):
         yield TestClient(
             app,
             raise_server_exceptions=False,
