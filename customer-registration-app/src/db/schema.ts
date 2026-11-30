@@ -5,10 +5,13 @@
  * `SqlDatabase` shape below), so the real SQL can be tested in Jest.
  */
 
+/** A value that can be passed to a query as a `?` parameter. */
+export type SqlParam = string | number | null;
+
 /** The part of expo-sqlite's database object that migrations use. */
 export interface SqlDatabase {
   execAsync(source: string): Promise<void>;
-  getFirstAsync<T>(source: string): Promise<T | null>;
+  getFirstAsync<T>(source: string, params: SqlParam[]): Promise<T | null>;
   withTransactionAsync(task: () => Promise<void>): Promise<void>;
 }
 
@@ -103,7 +106,8 @@ export async function migrate(
   migrations: readonly string[] = MIGRATIONS
 ): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>(
-    "PRAGMA user_version"
+    "PRAGMA user_version",
+    []
   );
   const current = row?.user_version ?? 0;
 
