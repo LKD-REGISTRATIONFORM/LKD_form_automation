@@ -7,6 +7,10 @@ export const FORM_STRINGS = {
   submitButton: "Validate & Save Record",
   submitAccessibilityLabel: "Submit and Save Record",
   savingButton: "Saving…",
+  editBanner: "Editing an existing record",
+  backFromEdit: "‹ Back",
+  saveChangesButton: "Save Changes",
+  cancelEditButton: "Cancel",
   saveFailedTitle: "Could not save this record",
   saveFailed: "Something went wrong while saving. Please try again.",
 
@@ -154,6 +158,8 @@ export const RECORDS_STRINGS = {
   sectionPersonal: "Personal Details",
   sectionContact: "Contact & Location",
   sectionId: "Identification",
+  editButton: "Edit Record",
+  editTitle: "Edit Customer",
   deleteButton: "Delete Record",
   deleteTitle: "Delete this record?",
   deleteMessage:

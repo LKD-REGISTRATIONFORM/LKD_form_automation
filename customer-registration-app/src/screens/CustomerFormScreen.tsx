@@ -9,7 +9,13 @@ import {
   View,
 } from "react-native";
 
-import { ApiError, createCustomer } from "../api/customers";
+import {
+  ApiError,
+  createCustomer,
+  Customer,
+  toFormData,
+  updateCustomer,
+} from "../api/customers";
 import CustomDatePicker from "../components/CustomDatePicker";
 import CustomDropdown from "../components/CustomDropdown";
 import FormField from "../components/FormField";
@@ -33,17 +39,23 @@ import { styles } from "./CustomerFormScreen.styles";
 
 type Props = {
   onBack: () => void;
+  /** Pass a saved customer to edit it instead of registering a new one. */
+  customer?: Customer;
+  /** Called after an edit has been saved on the server. */
+  onSaved?: () => void;
 };
 
-export default function CustomerFormScreen({ onBack }: Props) {
+export default function CustomerFormScreen({ onBack, customer, onSaved }: Props) {
+  const isEdit = Boolean(customer);
   const scrollViewRef = useRef<React.ElementRef<typeof ScrollView>>(null);
 
   const todayFormatted = formatDate(new Date());
 
-  const [formData, setFormData] = useState<CustomerFormData>({
-    ...INITIAL_FORM_DATA,
-    camp_date: todayFormatted,
-  });
+  const [formData, setFormData] = useState<CustomerFormData>(
+    customer
+      ? toFormData(customer)
+      : { ...INITIAL_FORM_DATA, camp_date: todayFormatted }
+  );
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -126,6 +138,11 @@ export default function CustomerFormScreen({ onBack }: Props) {
 
     setIsSubmitting(true);
     try {
+      if (customer) {
+        await updateCustomer(customer.id, formData);
+        onSaved?.();
+        return;
+      }
       await createCustomer(formData);
       // Only show success once the server has really saved the record.
       setRegisteredSummary({ ...formData });
@@ -158,30 +175,40 @@ export default function CustomerFormScreen({ onBack }: Props) {
           accessibilityRole="button"
           accessibilityLabel={FORM_STRINGS.backAccessibilityLabel}
         >
-          <Text style={styles.backText}>{FORM_STRINGS.backButton}</Text>
+          <Text style={styles.backText}>
+            {isEdit ? FORM_STRINGS.backFromEdit : FORM_STRINGS.backButton}
+          </Text>
         </Pressable>
 
-        <Pressable
-          onPress={() => {
-            Alert.alert(
-              FORM_STRINGS.clearAlertTitle,
-              FORM_STRINGS.clearAlertMessage,
-              [
-                { text: FORM_STRINGS.clearAlertCancel, style: "cancel" },
-                {
-                  text: FORM_STRINGS.clearAlertConfirm,
-                  style: "destructive",
-                  onPress: handleReset,
-                },
-              ]
-            );
-          }}
-          style={styles.resetButton}
-          hitSlop={8}
-        >
-          <Text style={styles.resetText}>{FORM_STRINGS.clearAllButton}</Text>
-        </Pressable>
+        {!isEdit && (
+          <Pressable
+            onPress={() => {
+              Alert.alert(
+                FORM_STRINGS.clearAlertTitle,
+                FORM_STRINGS.clearAlertMessage,
+                [
+                  { text: FORM_STRINGS.clearAlertCancel, style: "cancel" },
+                  {
+                    text: FORM_STRINGS.clearAlertConfirm,
+                    style: "destructive",
+                    onPress: handleReset,
+                  },
+                ]
+              );
+            }}
+            style={styles.resetButton}
+            hitSlop={8}
+          >
+            <Text style={styles.resetText}>{FORM_STRINGS.clearAllButton}</Text>
+          </Pressable>
+        )}
       </View>
+
+      {isEdit && (
+        <View style={styles.infoBanner}>
+          <Text style={styles.infoBannerText}>{FORM_STRINGS.editBanner}</Text>
+        </View>
+      )}
 
       {/* Camp Header Banner based on paper form */}
       <View style={styles.campHeaderBanner}>
@@ -601,7 +628,9 @@ export default function CustomerFormScreen({ onBack }: Props) {
         </View>
       </View>
 
-      {/* SECTION 4: Consent & Declaration */}
+      {/* Consent is given at registration and is not stored, so editing skips it. */}
+      {!isEdit && (
+        <>
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionIcon}>📝</Text>
@@ -647,6 +676,8 @@ export default function CustomerFormScreen({ onBack }: Props) {
           <Text style={styles.contactSub}>{FORM_STRINGS.orgHelpline}</Text>
         </View>
       </View>
+        </>
+      )}
 
       {/* Submission Buttons */}
       <View style={styles.buttonContainer}>
@@ -674,7 +705,11 @@ export default function CustomerFormScreen({ onBack }: Props) {
           accessibilityState={{ disabled: isSubmitting }}
         >
           <Text style={styles.submitText}>
-            {isSubmitting ? FORM_STRINGS.savingButton : FORM_STRINGS.submitButton}
+            {isSubmitting
+              ? FORM_STRINGS.savingButton
+              : isEdit
+                ? FORM_STRINGS.saveChangesButton
+                : FORM_STRINGS.submitButton}
           </Text>
         </Pressable>
 
@@ -683,7 +718,9 @@ export default function CustomerFormScreen({ onBack }: Props) {
           style={styles.cancelButton}
           accessibilityRole="button"
         >
-          <Text style={styles.cancelText}>{FORM_STRINGS.cancelExitButton}</Text>
+          <Text style={styles.cancelText}>
+            {isEdit ? FORM_STRINGS.cancelEditButton : FORM_STRINGS.cancelExitButton}
+          </Text>
         </Pressable>
       </View>
 

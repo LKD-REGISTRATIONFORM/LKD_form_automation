@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -24,6 +25,7 @@ import { maskAadhaar } from "../utils/format";
 type Props = {
   customerId: string;
   onBack: () => void;
+  onEdit: (id: string) => void;
 };
 
 /** One "Label ........ value" line. */
@@ -51,7 +53,7 @@ function Section({
   );
 }
 
-export default function RecordDetailScreen({ customerId, onBack }: Props) {
+export default function RecordDetailScreen({ customerId, onBack, onEdit }: Props) {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -72,9 +74,13 @@ export default function RecordDetailScreen({ customerId, onBack }: Props) {
     }
   }, [customerId]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Reload whenever the screen comes back into view, so changes made on the
+  // edit screen show up straight away.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   async function handleDelete() {
     setDeleting(true);
@@ -149,6 +155,14 @@ export default function RecordDetailScreen({ customerId, onBack }: Props) {
             <Text style={styles.errorText}>{deleteError}</Text>
           </View>
         )}
+
+        <Pressable
+          onPress={() => onEdit(customerId)}
+          style={styles.editButton}
+          accessibilityRole="button"
+        >
+          <Text style={styles.editButtonText}>{T.editButton}</Text>
+        </Pressable>
 
         <Pressable
           onPress={() => setConfirmVisible(true)}
@@ -275,6 +289,15 @@ const styles = StyleSheet.create({
   },
   errorTitle: { color: COLORS.error, fontWeight: "700" },
   errorText: { color: COLORS.error, marginTop: 4 },
+  editButton: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: "center",
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  editButtonText: { color: COLORS.white, fontWeight: "700", fontSize: 15 },
   deleteButton: {
     backgroundColor: COLORS.error,
     paddingVertical: 14,
